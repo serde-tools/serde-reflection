@@ -4,17 +4,22 @@
  */
 
 import { BinaryDeserializer } from "../serde/binaryDeserializer.ts";
+import { BcsSerializer } from "./bcsSerializer.ts";
 
 export class BcsDeserializer extends BinaryDeserializer {
-  private static readonly MAX_UINT_32 = 2 ** 32 - 1;
+  private static readonly MAX_UINT_32 = 0xffffffff;
+
+  constructor(data: Uint8Array) {
+    super(data, BcsSerializer.MAX_CONTAINER_DEPTH);
+  }
 
   public deserializeUleb128AsU32(): number {
     let value = 0;
     for (let shift = 0; shift < 32; shift += 7) {
       const x = this.deserializeU8();
       const digit = x & 0x7f;
-      value = value | (digit << shift);
-      if (value < 0 || value > BcsDeserializer.MAX_UINT_32) {
+      value += digit * 2 ** shift;
+      if (value > BcsDeserializer.MAX_UINT_32) {
         throw new Error("Overflow while parsing uleb128-encoded uint32 value");
       }
       if (digit == x) {
@@ -28,7 +33,11 @@ export class BcsDeserializer extends BinaryDeserializer {
   }
 
   deserializeLen(): number {
-    return this.deserializeUleb128AsU32();
+    const value = this.deserializeUleb128AsU32();
+    if (value > BcsSerializer.MAX_LENGTH) {
+      throw new Error("Length exceeds the maximum supported value");
+    }
+    return value;
   }
 
   public deserializeVariantIndex(): number {
@@ -36,12 +45,28 @@ export class BcsDeserializer extends BinaryDeserializer {
   }
 
   public checkThatKeySlicesAreIncreasing(
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    _key1: [number, number],
-    // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    _key2: [number, number],
+    [start1, end1]: [number, number],
+    [start2, end2]: [number, number],
   ): void {
-    // TODO(#58)
-    return;
+    const bytes = this.bytes;
+    const length = Math.min(end1 - start1, end2 - start2);
+    let order = 0;
+    for (let i = 0; i < length; i++) {
+      const byte1 = bytes[start1 + i];
+      const byte2 = bytes[start2 + i];
+      if (byte1 !== byte2) {
+        order = byte1 < byte2 ? -1 : 1;
+        break;
+      }
+    }
+    if (order === 0) {
+      // `key1` is a strict prefix of `key2`.
+      order = end1 - start1 - (end2 - start2);
+    }
+    if (order >= 0) {
+      throw new Error(
+        "Error while decoding map: keys are not serialized in the expected order",
+      );
+    }
   }
 }

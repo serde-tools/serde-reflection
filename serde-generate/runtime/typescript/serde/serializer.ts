@@ -49,4 +49,8 @@ export interface Serializer {
   getBytes(): Uint8Array;
 
   sortMapEntries(offsets: number[]): void;
+
+  increaseContainerDepth(): void;
+
+  decreaseContainerDepth(): void;
 }

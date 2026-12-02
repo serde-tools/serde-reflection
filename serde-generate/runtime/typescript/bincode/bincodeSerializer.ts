@@ -14,7 +14,8 @@ export class BincodeSerializer extends BinarySerializer {
     this.serializeU32(value);
   }
 
-  public sortMapEntries(offsets: number[]): void {
+  // Bincode doesn't require sorted map keys.
+  public sortMapEntries(_offsets: number[]): void {
     return;
   }
 }

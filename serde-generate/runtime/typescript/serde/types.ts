@@ -6,7 +6,12 @@
 export type Optional<T> = T | null;
 export type Seq<T> = T[];
 export type Tuple<T extends any[]> = T;
-export type ListTuple<T extends any[]> = Tuple<T>[];
+
+// https://stackoverflow.com/a/60762482
+type _FixedLengthArray<T, N extends number, R extends T[]> =
+  R["length"] extends N ? R : _FixedLengthArray<T, N, [...R, T]>;
+
+export type FixedLengthArray<T, N extends number> = _FixedLengthArray<T, N, []>;
 
 export type unit = null;
 export type bool = boolean;

@@ -7,16 +7,21 @@ import { BinaryDeserializer } from "../serde/binaryDeserializer.ts";
 
 export class BincodeDeserializer extends BinaryDeserializer {
   deserializeLen(): number {
-    return Number(this.deserializeU64());
+    const value = this.deserializeU64();
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) {
+      throw new Error("Length exceeds the maximum supported value");
+    }
+    return Number(value);
   }
 
   public deserializeVariantIndex(): number {
     return this.deserializeU32();
   }
 
+  // Bincode doesn't require sorted map keys.
   checkThatKeySlicesAreIncreasing(
-    key1: [number, number],
-    key2: [number, number],
+    _key1: [number, number],
+    _key2: [number, number],
   ): void {
     return;
   }

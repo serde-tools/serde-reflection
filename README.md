@@ -89,7 +89,7 @@ Currently, `serde-generate` generates type definitions and supports [Bincode](ht
 * Dart
 * Kotlin
 * Lean 4
-* TypeScript (in progress)
+* TypeScript
 * Solidity (in progress)
 
 

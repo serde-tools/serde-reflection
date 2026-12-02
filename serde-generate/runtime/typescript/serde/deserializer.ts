@@ -50,4 +50,8 @@ export interface Deserializer {
     key1: [number, number],
     key2: [number, number],
   ): void;
+
+  increaseContainerDepth(): void;
+
+  decreaseContainerDepth(): void;
 }
