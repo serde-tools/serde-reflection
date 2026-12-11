@@ -567,43 +567,37 @@ return list as {3};
         if !fields.is_empty() {
             writeln!(self.out)?;
         }
-        // Constructor.
-        let has_field_comments = fields.iter().any(|f| {
-            let mut path = self.current_namespace.clone();
-            path.push(f.name.clone());
-            self.generator.config.comments.contains_key(&path)
-        });
-        if has_field_comments {
-            writeln!(self.out, "constructor (")?;
-            self.out.indent();
-            for field in fields {
-                self.output_comment(&field.name)?;
-                writeln!(
-                    self.out,
-                    "public {}: {},",
-                    field.name,
-                    self.quote_type(&field.value)
-                )?;
-            }
-            self.out.unindent();
-            writeln!(self.out, ") {{")?;
-        } else {
+        for field in fields {
+            self.output_comment(&field.name)?;
             writeln!(
                 self.out,
-                "constructor ({}) {{",
-                fields
-                    .iter()
-                    .map(|f| { format!("public {}: {}", &f.name, self.quote_type(&f.value)) })
-                    .collect::<Vec<_>>()
-                    .join(", ")
+                "public {}: {};",
+                field.name,
+                self.quote_type(&field.value)
             )?;
         }
-
-        if let Some(_base) = variant_base {
-            self.out.indent();
-            writeln!(self.out, "super();")?;
-            self.out.unindent();
+        if !fields.is_empty() {
+            writeln!(self.out)?;
         }
+        // Constructor.
+        writeln!(
+            self.out,
+            "constructor ({}) {{",
+            fields
+                .iter()
+                .map(|f| { format!("{}: {}", &f.name, self.quote_type(&f.value)) })
+                .collect::<Vec<_>>()
+                .join(", ")
+        )?;
+
+        self.out.indent();
+        if variant_base.is_some() {
+            writeln!(self.out, "super();")?;
+        }
+        for field in fields {
+            writeln!(self.out, "this.{0} = {0};", field.name)?;
+        }
+        self.out.unindent();
         writeln!(self.out, "}}\n")?;
         // Serialize
         if self.generator.config.serialization {

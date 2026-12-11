@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-import { Serializer } from "./serializer.ts";
+import type { Serializer } from "./serializer.ts";
 
 export abstract class BinarySerializer implements Serializer {
   private static readonly BIG_64: bigint = 64n;

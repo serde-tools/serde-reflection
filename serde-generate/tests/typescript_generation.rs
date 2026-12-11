@@ -119,7 +119,7 @@ fn test_typescript_code_compiles_with_comments() {
 "#
     ));
     assert!(content.contains("/**\n * A variant\n */"));
-    assert!(content.contains("  /**\n   * A field\n   */\n  public x: uint32,"));
+    assert!(content.contains("/**\n * A field\n */\npublic x: uint32;"));
 }
 
 #[test]

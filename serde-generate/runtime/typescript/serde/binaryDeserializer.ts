@@ -3,7 +3,7 @@
  * SPDX-License-Identifier: MIT OR Apache-2.0
  */
 
-import { Deserializer } from "./deserializer.ts";
+import type { Deserializer } from "./deserializer.ts";
 
 export abstract class BinaryDeserializer implements Deserializer {
   private static readonly BIG_64: bigint = 64n;
