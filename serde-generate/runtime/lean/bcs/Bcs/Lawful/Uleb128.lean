@@ -77,12 +77,12 @@ namespace De
 
 open Serde.De (bind_eq_ok pure_eq_ok u8_eq_ok throw_ne_ok)
 
-theorem ulebNat_succ_eq_ok :
-    ulebNat (fuel + 1) ctx pos = .ok v pos' ↔
-      pos + 1 ≤ ctx.input.size ∧
-        ((ctx.input[pos]! < 0x80 ∧ v = ctx.input[pos]!.toNat ∧ pos' = pos + 1) ∨
-          (¬ ctx.input[pos]! < 0x80 ∧ ∃ rest, ulebNat fuel ctx (pos + 1) = .ok rest pos' ∧
-            rest ≠ 0 ∧ v = ctx.input[pos]!.toNat - 0x80 + 0x80 * rest)) := by
+theorem ulebNat_succ_eq_ok {inp : ByteArray} :
+    ulebNat (fuel + 1) inp d pos = .ok v pos' ↔
+      pos + 1 ≤ inp.size ∧
+        ((inp[pos]! < 0x80 ∧ v = inp[pos]!.toNat ∧ pos' = pos + 1) ∨
+          (¬ inp[pos]! < 0x80 ∧ ∃ rest, ulebNat fuel inp d (pos + 1) = .ok rest pos' ∧
+            rest ≠ 0 ∧ v = inp[pos]!.toNat - 0x80 + 0x80 * rest)) := by
   simp only [ulebNat, bind_eq_ok, u8_eq_ok]
   constructor
   · rintro ⟨b, p, ⟨hle, rfl, rfl⟩, h⟩
@@ -101,7 +101,7 @@ theorem ulebNat_succ_eq_ok :
       rw [ite_eq_right hge]
       exact bind_eq_ok.mpr ⟨rest, pos', hrest, by rw [ite_eq_right hne]; rfl⟩
 
-theorem ulebNat_zero_ne_ok : ulebNat 0 ctx pos ≠ .ok v pos' := throw_ne_ok
+theorem ulebNat_zero_ne_ok {inp : ByteArray} : ulebNat 0 inp d pos ≠ .ok v pos' := throw_ne_ok
 
 end De
 
@@ -111,7 +111,7 @@ theorem UInt8.toNat_toUInt8_of_lt {n : Nat} (h : n < 256) : n.toUInt8.toNat = n 
 theorem De.ulebNat_decode {n fuel pos : Nat} {input : ByteArray}
     (hfuel : (ulebBytes n).length ≤ fuel) (hsize : pos + (ulebBytes n).length ≤ input.size)
     (h : input.extract pos (pos + (ulebBytes n).length) = (ulebBytes n).toByteArray) :
-    De.ulebNat fuel ⟨input, d⟩ pos = .ok n (pos + (ulebBytes n).length) := by
+    De.ulebNat fuel input d pos = .ok n (pos + (ulebBytes n).length) := by
   induction n using Nat.strongRecOn generalizing fuel pos with
   | _ n ih =>
     cases fuel with
@@ -120,7 +120,6 @@ theorem De.ulebNat_decode {n fuel pos : Nat} {input : ByteArray}
       have hb := getElem!_of_extract h 0 (length_ulebBytes_pos n)
       rw [Nat.add_zero] at hb
       apply De.ulebNat_succ_eq_ok.mpr
-      simp only
       refine ⟨by have := length_ulebBytes_pos n; omega, ?_⟩
       by_cases hn : n < 0x80
       · simp only [ulebBytes_of_lt hn, List.getElem_cons_zero] at hb ⊢
@@ -150,15 +149,15 @@ theorem De.ulebNat_decode {n fuel pos : Nat} {input : ByteArray}
         · rw [hbyte]
           omega
 
-theorem De.ulebNat_canonical {fuel pos : Nat} {ctx : DeContext}
-    (h : De.ulebNat fuel ctx pos = .ok v pos') :
+theorem De.ulebNat_canonical {fuel pos : Nat} {input : ByteArray} {d : Nat}
+    (h : De.ulebNat fuel input d pos = .ok v pos') :
     pos' = pos + (ulebBytes v).length ∧ (ulebBytes v).length ≤ fuel ∧
-      ctx.input.extract pos pos' = (ulebBytes v).toByteArray := by
+      input.extract pos pos' = (ulebBytes v).toByteArray := by
   induction fuel generalizing pos v pos' with
   | zero => exact absurd h De.ulebNat_zero_ne_ok
   | succ fuel ih =>
     obtain ⟨hle, ⟨hlt, rfl, rfl⟩ | ⟨hge, rest, hrest, hne, rfl⟩⟩ := De.ulebNat_succ_eq_ok.mp h
-    · have hv : ctx.input[pos]!.toNat < 0x80 := by
+    · have hv : input[pos]!.toNat < 0x80 := by
         rw [UInt8.lt_iff_toNat_lt] at hlt
         simpa using hlt
       rw [ulebBytes_of_lt hv]
@@ -166,14 +165,14 @@ theorem De.ulebNat_canonical {fuel pos : Nat} {ctx : DeContext}
       rw [extract_eq_ofFn hle]
       simp
     · obtain ⟨rfl, hfuel, hext⟩ := ih hrest
-      have hb : 0x80 ≤ ctx.input[pos]!.toNat := by
+      have hb : 0x80 ≤ input[pos]!.toNat := by
         rw [UInt8.lt_iff_toNat_lt] at hge
         simpa using hge
-      have hb' := ctx.input[pos]!.toNat_lt
-      have hv : ¬ ctx.input[pos]!.toNat - 0x80 + 0x80 * rest < 0x80 := by omega
-      have hdiv : (ctx.input[pos]!.toNat - 0x80 + 0x80 * rest) / 0x80 = rest := by omega
-      have hmod : ((ctx.input[pos]!.toNat - 0x80 + 0x80 * rest) % 0x80 + 0x80).toUInt8 =
-          ctx.input[pos]! := by
+      have hb' := input[pos]!.toNat_lt
+      have hv : ¬ input[pos]!.toNat - 0x80 + 0x80 * rest < 0x80 := by omega
+      have hdiv : (input[pos]!.toNat - 0x80 + 0x80 * rest) / 0x80 = rest := by omega
+      have hmod : ((input[pos]!.toNat - 0x80 + 0x80 * rest) % 0x80 + 0x80).toUInt8 =
+          input[pos]! := by
         apply UInt8.toNat_inj.mp
         rw [UInt8.toNat_toUInt8_of_lt (by omega)]
         omega

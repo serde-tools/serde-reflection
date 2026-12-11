@@ -47,8 +47,8 @@ values satisfying `P`. The deserializer only returns values satisfying `P`.
 structure CorrectOn (P : α → Prop) (d : Nat) (ser : α → Ser Unit) (de : De α) : Prop where
   uniform : ∀ x, P x → (ser x).Uniform d
   decode : ∀ x e, P x → (ser x).Writes d e → ∀ input pos, pos + e.size ≤ input.size →
-    input.extract pos (pos + e.size) = e → ∃ y, de ⟨input, d⟩ pos = .ok y (pos + e.size)
-  canonical : ∀ input pos y pos', de ⟨input, d⟩ pos = .ok y pos' →
+    input.extract pos (pos + e.size) = e → ∃ y, de input d pos = .ok y (pos + e.size)
+  canonical : ∀ input pos y pos', de input d pos = .ok y pos' →
     P y ∧ pos ≤ pos' ∧ (ser y).Writes d (input.extract pos pos')
 
 /-- Correctness of a serializer and a deserializer with the depth budget `d`. -/
@@ -79,21 +79,17 @@ structure RoundTrip (r : α → α → Prop) (d : Nat) (ser : α → Ser Unit) (
   uniform : ∀ x, (ser x).Uniform d
   decode : ∀ x e, (ser x).Writes d e → ∀ input pos, pos + e.size ≤ input.size →
     input.extract pos (pos + e.size) = e →
-    ∃ y, de ⟨input, d⟩ pos = .ok y (pos + e.size) ∧ r y x
+    ∃ y, de input d pos = .ok y (pos + e.size) ∧ r y x
 
 /-! ## Monad laws -/
 
 theorem Ser.ext {s t : Ser α} (h : ∀ d out, s d out = t d out) : s = t := by
-  cases s; cases t
-  congr
   funext d out
   exact h d out
 
-theorem De.ext {s t : De α} (h : ∀ ctx pos, s ctx pos = t ctx pos) : s = t := by
-  cases s; cases t
-  congr
-  funext ctx pos
-  exact h ctx pos
+theorem De.ext {s t : De α} (h : ∀ input d pos, s input d pos = t input d pos) : s = t := by
+  funext input d pos
+  exact h input d pos
 
 instance : LawfulMonad Ser := LawfulMonad.mk' Ser
   (id_map := fun x => by
@@ -121,25 +117,25 @@ instance : LawfulMonad Ser := LawfulMonad.mk' Ser
 instance : LawfulMonad De := LawfulMonad.mk' De
   (id_map := fun x => by
     apply De.ext
-    intro ctx pos
-    show (match x ctx pos with
+    intro input d pos
+    show (match x input d pos with
       | .ok a pos => EStateM.Result.ok (id a) pos
       | .error e pos => .error e pos) = _
     split <;> simp_all)
   (pure_bind := fun _ _ => rfl)
   (bind_assoc := fun x f g => by
     apply De.ext
-    intro ctx pos
-    show (match (match x ctx pos with
-      | .ok a pos => f a ctx pos
+    intro input d pos
+    show (match (match x input d pos with
+      | .ok a pos => f a input d pos
       | .error e pos => .error e pos) with
-      | .ok a pos => g a ctx pos
-      | .error e pos => .error e pos) = (match x ctx pos with
-      | .ok a pos => (match f a ctx pos with
-        | .ok a pos => g a ctx pos
+      | .ok a pos => g a input d pos
+      | .error e pos => .error e pos) = (match x input d pos with
+      | .ok a pos => (match f a input d pos with
+        | .ok a pos => g a input d pos
         | .error e pos => .error e pos)
       | .error e pos => .error e pos)
-    cases x ctx pos <;> rfl)
+    cases x input d pos <;> rfl)
 
 /-! ## Running serializers -/
 
@@ -212,13 +208,13 @@ end Ser
 
 namespace De
 
-theorem bind_apply (s : De α) (k : α → De β) (ctx : DeContext) (pos : Nat) :
-    (s >>= k) ctx pos = match s ctx pos with
-      | .ok a pos' => k a ctx pos'
+theorem bind_apply (s : De α) (k : α → De β) (inp : ByteArray) (d pos : Nat) :
+    (s >>= k) inp d pos = match s inp d pos with
+      | .ok a pos' => k a inp d pos'
       | .error e pos' => .error e pos' := rfl
 
-theorem bind_eq_ok {da : De α} {k : α → De β} :
-    (da >>= k) ctx pos = .ok y pos' ↔ ∃ a p, da ctx pos = .ok a p ∧ k a ctx p = .ok y pos' := by
+theorem bind_eq_ok {da : De α} {k : α → De β} {inp : ByteArray} :
+    (da >>= k) inp d pos = .ok y pos' ↔ ∃ a p, da inp d pos = .ok a p ∧ k a inp d p = .ok y pos' := by
   rw [bind_apply]
   constructor
   · intro h
@@ -229,10 +225,10 @@ theorem bind_eq_ok {da : De α} {k : α → De β} :
     rw [h₁]
     exact h₂
 
-@[simp] theorem pure_apply (a : α) (ctx : DeContext) (pos : Nat) :
-    (pure a : De α) ctx pos = .ok a pos := rfl
+@[simp] theorem pure_apply (a : α) (inp : ByteArray) (d pos : Nat) :
+    (pure a : De α) inp d pos = .ok a pos := rfl
 
-theorem pure_eq_ok {a : α} : (pure a : De α) ctx pos = .ok y pos' ↔ a = y ∧ pos = pos' := by
+theorem pure_eq_ok {a : α} {inp : ByteArray} : (pure a : De α) inp d pos = .ok y pos' ↔ a = y ∧ pos = pos' := by
   show EStateM.Result.ok a pos = _ ↔ _
   simp
 

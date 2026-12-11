@@ -104,13 +104,13 @@ theorem correct_str {len : Nat → Ser Unit} {deLen : De Nat}
   (correct_bytes hlen).1.filterMap (correct_bytes hlen).2 String.toUTF8 String.fromUTF8? (fun _ => trivial)
     String.fromUTF8?_toUTF8 (fun _ _ h => String.toUTF8_of_fromUTF8? h)
     (fun input pos y pos' => by
-      show (match De.bytes deLen ⟨input, d⟩ pos with
+      show (match De.bytes deLen input d pos with
         | .ok b pos =>
           match String.fromUTF8? b with
           | some s => EStateM.Result.ok s pos
           | none => .error Error.invalidUtf8 pos
         | .error e pos => .error e pos) = _ ↔ _
-      cases hb : De.bytes deLen ⟨input, d⟩ pos with
+      cases hb : De.bytes deLen input d pos with
       | error e p => simp
       | ok b p =>
         show (match String.fromUTF8? b with
@@ -141,11 +141,11 @@ theorem correct_bool : Correct d Ser.bool De.bool ∧ Injective d Ser.bool :=
         · cases h; simp_all
         · cases h)
     (fun input pos y pos' => by
-      show (match De.u8 ⟨input, d⟩ pos with
+      show (match De.u8 input d pos with
         | .ok b pos => if b = 0 then EStateM.Result.ok false pos
           else if b = 1 then .ok true pos else .error (Error.invalidBool b) pos
         | .error e pos => .error e pos) = _ ↔ _
-      cases hb : De.u8 ⟨input, d⟩ pos with
+      cases hb : De.u8 input d pos with
       | error e p => simp
       | ok b p =>
         simp only [EStateM.Result.ok.injEq]
@@ -202,9 +202,9 @@ theorem correct_unit : Correct d Ser.unit De.unit ∧ Injective d Ser.unit := by
 
 /-- Unsupported types: serialization and deserialization always fail. -/
 theorem correct_unsupported {ser : α → Ser Unit} {de : De α}
-    (hser : ∀ x, (ser x).Fails d) (hde : ∀ ctx pos y pos', de ctx pos ≠ .ok y pos') :
+    (hser : ∀ x, (ser x).Fails d) (hde : ∀ input d pos y pos', de input d pos ≠ .ok y pos') :
     Correct d ser de ∧ Injective d ser :=
   ⟨⟨fun x _ => (hser x).uniform, fun x _ _ he => absurd (hser x) he.not_fails,
-    fun _ _ _ _ h => absurd h (hde _ _ _ _)⟩, fun x _ _ _ _ hx => absurd (hser x) hx.not_fails⟩
+    fun _ _ _ _ h => absurd h (hde _ _ _ _ _)⟩, fun x _ _ _ _ hx => absurd (hser x) hx.not_fails⟩
 
 end Serde

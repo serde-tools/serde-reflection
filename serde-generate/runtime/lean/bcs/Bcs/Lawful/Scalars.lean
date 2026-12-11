@@ -18,8 +18,8 @@ open Serde
 
 /-! ## Lengths and 32-bit integers -/
 
-theorem De.len_eq_ok :
-    De.len ctx pos = .ok n pos' ↔ De.ulebNat 5 ctx pos = .ok n pos' ∧ n ≤ maxSequenceLength := by
+theorem De.len_eq_ok {inp : ByteArray} :
+    De.len inp d pos = .ok n pos' ↔ De.ulebNat 5 inp d pos = .ok n pos' ∧ n ≤ maxSequenceLength := by
   simp only [De.len, De.bind_eq_ok]
   constructor
   · rintro ⟨a, p, ha, h⟩
@@ -126,12 +126,12 @@ theorem roundTrip_seq {ser : α → Ser Unit} {de : De α} (h : RoundTrip r d se
 /-! ## Unsupported types -/
 
 theorem correct_char : Correct d Ser.char De.char ∧ Injective d Ser.char :=
-  correct_unsupported (fun _ => Ser.fails_throw) (fun _ _ _ _ => De.throw_ne_ok)
+  correct_unsupported (fun _ => Ser.fails_throw) (fun _ _ _ _ _ => De.throw_ne_ok)
 
 theorem correct_f32 : Correct d Ser.f32 De.f32 ∧ Injective d Ser.f32 :=
-  correct_unsupported (fun _ => Ser.fails_throw) (fun _ _ _ _ => De.throw_ne_ok)
+  correct_unsupported (fun _ => Ser.fails_throw) (fun _ _ _ _ _ => De.throw_ne_ok)
 
 theorem correct_f64 : Correct d Ser.f64 De.f64 ∧ Injective d Ser.f64 :=
-  correct_unsupported (fun _ => Ser.fails_throw) (fun _ _ _ _ => De.throw_ne_ok)
+  correct_unsupported (fun _ => Ser.fails_throw) (fun _ _ _ _ _ => De.throw_ne_ok)
 
 end Bcs

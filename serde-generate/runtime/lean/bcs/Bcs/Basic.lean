@@ -92,7 +92,7 @@ def keysIncreasing (previous : Option ByteArray) : List (ByteArray × ByteArray)
 Writes map entries (without length), sorted by the encoding of their keys. Fails if two keys
 have the same encoding.
 -/
-def entries (fk : K → Ser Unit) (fv : V → Ser Unit) (entries : Array (K × V)) : Ser Unit := do
+@[specialize] def entries (fk : K → Ser Unit) (fv : V → Ser Unit) (entries : Array (K × V)) : Ser Unit := do
   let chunks ← entries.toList.mapM (captureEntry fk fv)
   let sorted := chunks.mergeSort fun a b => (compareKeys a.1 b.1).isLE
   if keysIncreasing none sorted then
@@ -104,7 +104,7 @@ def entries (fk : K → Ser Unit) (fv : V → Ser Unit) (entries : Array (K × V
 Writes a map given as an array of entries. Entries are sorted by the encoding of their
 keys, as required by BCS. Fails if two keys have the same encoding.
 -/
-def map (fk : K → Ser Unit) (fv : V → Ser Unit) (xs : Array (K × V)) : Ser Unit := do
+@[inline] def map (fk : K → Ser Unit) (fv : V → Ser Unit) (xs : Array (K × V)) : Ser Unit := do
   len xs.size
   entries fk fv xs
 
@@ -117,8 +117,12 @@ def map (fk : K → Ser Unit) (fv : V → Ser Unit) (xs : Array (K × V)) : Ser 
     (m : Std.HashMap K V) : Ser Unit :=
   map fk fv m.toArray
 
+/-- Runs a serializer with an initial output buffer capacity. -/
+@[inline] def runWithCapacity (f : Ser Unit) (capacity : Nat) : Except Error ByteArray :=
+  Serde.Ser.runWithCapacity f maxContainerDepth capacity
+
 /-- Runs a serializer. -/
-def run (f : Ser Unit) : Except Error ByteArray := Serde.Ser.run f maxContainerDepth
+@[inline] def run (f : Ser Unit) : Except Error ByteArray := Serde.Ser.run f maxContainerDepth
 
 end Ser
 
@@ -179,7 +183,7 @@ are strictly increasing. `previous` is the encoding of the previous key, if any.
       throw .invalidMapOrder
 
 /-- Reads a map as an array of entries sorted by the encodings of their keys. -/
-def map (fk : De K) (fv : De V) : De (Array (K × V)) := do
+@[inline] def map (fk : De K) (fv : De V) : De (Array (K × V)) := do
   let n ← len
   entries fk fv n none (Array.mkEmpty (initialCapacity n))
 
@@ -195,7 +199,7 @@ deserializer `payload i` of the variant of index `i`. Fails if `payload i` is `n
   Serde.De.enum uleb128 name payload
 
 /-- Runs a deserializer on the full input, failing if some bytes are left. -/
-def run (f : De α) (input : ByteArray) : Except Error α :=
+@[inline] def run (f : De α) (input : ByteArray) : Except Error α :=
   Serde.De.run f maxContainerDepth input
 
 end De

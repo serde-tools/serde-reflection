@@ -40,22 +40,24 @@ theorem size_extract_le {input : ByteArray} {p q : Nat} : (input.extract p q).si
 
 namespace De
 
-theorem map_eq_ok {f : α → β} {s : De α} :
-    (f <$> s) ctx pos = .ok y pos' ↔ ∃ a, s ctx pos = .ok a pos' ∧ f a = y := by
-  show (s >>= fun a => pure (f a)) ctx pos = _ ↔ _
-  rw [bind_eq_ok]
-  simp only [pure_eq_ok]
-  constructor
-  · rintro ⟨a, p, h, rfl, rfl⟩
-    exact ⟨a, h, rfl⟩
-  · rintro ⟨a, h, rfl⟩
-    exact ⟨a, pos', h, rfl, rfl⟩
+theorem map_eq_ok {f : α → β} {s : De α} {inp : ByteArray} :
+    (f <$> s) inp d pos = .ok y pos' ↔ ∃ a, s inp d pos = .ok a pos' ∧ f a = y := by
+  show (match s inp d pos with
+    | .ok a pos => EStateM.Result.ok (f a) pos
+    | .error e pos => EStateM.Result.error e pos) = _ ↔ _
+  cases s inp d pos with
+  | error _ _ => simp
+  | ok a p =>
+    simp only [EStateM.Result.ok.injEq]
+    constructor
+    · rintro ⟨rfl, rfl⟩; exact ⟨a, ⟨rfl, rfl⟩, rfl⟩
+    · rintro ⟨_, ⟨rfl, rfl⟩, rfl⟩; exact ⟨rfl, rfl⟩
 
-theorem throw_ne_ok : (throw e : De α) ctx pos ≠ .ok y pos' := nofun
+theorem throw_ne_ok {inp : ByteArray} : (throw e : De α) inp d pos ≠ .ok y pos' := nofun
 
-theorem prod_eq_ok {f : De α} {g : De β} :
-    prod f g ctx pos = .ok y pos' ↔
-      ∃ p, f ctx pos = .ok y.1 p ∧ g ctx p = .ok y.2 pos' := by
+theorem prod_eq_ok {f : De α} {g : De β} {inp : ByteArray} :
+    prod f g inp d pos = .ok y pos' ↔
+      ∃ p, f inp d pos = .ok y.1 p ∧ g inp d p = .ok y.2 pos' := by
   simp only [prod, bind_eq_ok, pure_eq_ok]
   constructor
   · rintro ⟨a, p, ha, b, p', hb, rfl, rfl⟩
@@ -90,7 +92,7 @@ theorem CorrectOn.injective_of_prefix (h : CorrectOn P d ser de) (hi : Injective
 
 theorem CorrectOn.congr {ser ser' : α → Ser Unit} {de de' : De α} (h : CorrectOn P d ser de)
     (hser : ∀ x out, ser' x d out = ser x d out)
-    (hde : ∀ input pos, de' ⟨input, d⟩ pos = de ⟨input, d⟩ pos) : CorrectOn P d ser' de' where
+    (hde : ∀ input pos, de' input d pos = de input d pos) : CorrectOn P d ser' de' where
   uniform x hx := by
     rcases h.uniform x hx with ⟨e, he⟩ | hf
     · exact .inl ⟨e, fun out => (hser x out).trans (he out)⟩
@@ -139,8 +141,8 @@ be injective.
 theorem CorrectOn.filterMap {ser : α → Ser Unit} {de : De α} (h : CorrectOn P d ser de)
     (hi : InjectiveOn P d ser) (to : β → α) (of? : α → Option β) (hP : ∀ y, P (to y))
     (h₁ : ∀ y, of? (to y) = some y) (h₂ : ∀ a y, of? a = some y → to y = a) {de' : De β}
-    (hde : ∀ input pos y pos', de' ⟨input, d⟩ pos = .ok y pos' ↔
-      ∃ a, de ⟨input, d⟩ pos = .ok a pos' ∧ of? a = some y) :
+    (hde : ∀ input pos y pos', de' input d pos = .ok y pos' ↔
+      ∃ a, de input d pos = .ok a pos' ∧ of? a = some y) :
     Correct d (fun y => ser (to y)) de' ∧ Injective d (fun y => ser (to y)) := by
   refine ⟨⟨fun y _ => h.uniform (to y) (hP y), ?_, ?_⟩, ?_⟩
   · intro y e _ he input pos hsize hinput
@@ -202,8 +204,8 @@ theorem Ser.uniform_container_succ {s : Ser Unit} :
     (Ser.container s).Uniform (d + 1) ↔ s.Uniform d := Iff.rfl
 
 theorem De.container_eq_ok {de : De α} {input : ByteArray} :
-    De.container de ⟨input, d⟩ pos = .ok y pos' ↔
-      ∃ d', d = d' + 1 ∧ de ⟨input, d'⟩ pos = .ok y pos' := by
+    De.container de input d pos = .ok y pos' ↔
+      ∃ d', d = d' + 1 ∧ de input d' pos = .ok y pos' := by
   cases d with
   | zero => exact ⟨nofun, fun ⟨_, h, _⟩ => nomatch h⟩
   | succ d => exact ⟨fun h => ⟨d, rfl, h⟩, fun ⟨_, h, h'⟩ => by cases h; exact h'⟩

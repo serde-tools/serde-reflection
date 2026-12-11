@@ -33,6 +33,10 @@ class Deserialize (α : Type) where
 export Serialize (serialize)
 export Deserialize (deserialize)
 
+/-- Serializes a value into BCS bytes with an initial output buffer capacity. -/
+def toBytesWithCapacity [Serialize α] (x : α) (capacity : Nat) : Except Error ByteArray :=
+  Ser.runWithCapacity (serialize x) capacity
+
 /-- Serializes a value into BCS bytes. -/
 def toBytes [Serialize α] (x : α) : Except Error ByteArray := Ser.run (serialize x)
 

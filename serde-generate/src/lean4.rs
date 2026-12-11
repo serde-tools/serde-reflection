@@ -1505,6 +1505,18 @@ where
         )
     }
 
+    /// Returns whether `format` is a leaf (non-container) type that is safe to inline
+    /// inside a small flat struct without cascading code-size blowup across nested types.
+    fn is_leaf_format(format: &Format) -> bool {
+        use Format::*;
+        match format {
+            Unit | Bool | I8 | I16 | I32 | I64 | I128 | U8 | U16 | U32 | U64 | U128 | F32
+            | F64 | Char | Str | Bytes => true,
+            Option(inner) => Self::is_leaf_format(inner),
+            _ => false,
+        }
+    }
+
     fn output_serialization(
         &mut self,
         encoding: Encoding,
@@ -1518,9 +1530,18 @@ where
         } else {
             let name = component[0];
             let type_name = escape(name);
+            let inline_attr = match Self::struct_fields(&registry[name]) {
+                Some(fields)
+                    if fields.len() <= 6
+                        && fields.iter().all(|(_, f)| Self::is_leaf_format(f)) =>
+                {
+                    "@[inline] "
+                }
+                _ => "",
+            };
             writeln!(
                 self.out,
-                "\ndef {type_name}.{enc}Serialize ({} : {type_name}) : {ns}.Ser Unit :=",
+                "\n{inline_attr}def {type_name}.{enc}Serialize ({} : {type_name}) : {ns}.Ser Unit :=",
                 Self::value_binder(&registry[name])
             )?;
             self.out.indent();
@@ -1528,7 +1549,7 @@ where
             self.out.unindent();
             writeln!(
                 self.out,
-                "\ndef {type_name}.{enc}Deserialize : {ns}.De {type_name} :="
+                "\n{inline_attr}def {type_name}.{enc}Deserialize : {ns}.De {type_name} :="
             )?;
             self.out.indent();
             self.output_deserialize_body(encoding, name, &registry[name])?;

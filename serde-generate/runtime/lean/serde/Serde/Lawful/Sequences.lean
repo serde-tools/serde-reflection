@@ -12,13 +12,13 @@ namespace Serde
 
 /-! ## Options -/
 
-theorem De.option_eq_ok {de : De α} :
-    De.option de ctx pos = .ok y pos' ↔ ∃ b p, De.u8 ctx pos = .ok b p ∧
+theorem De.option_eq_ok {de : De α} {inp : ByteArray} :
+    De.option de inp d pos = .ok y pos' ↔ ∃ b p, De.u8 inp d pos = .ok b p ∧
       ((b = 0 ∧ y = none ∧ pos' = p) ∨
-        (b = 1 ∧ ∃ a, de ctx p = .ok a pos' ∧ y = some a)) := by
-  show (match De.u8 ctx pos with
+        (b = 1 ∧ ∃ a, de inp d p = .ok a pos' ∧ y = some a)) := by
+  show (match De.u8 inp d pos with
     | .ok b pos => if b = 0 then EStateM.Result.ok none pos
-      else if b = 1 then (some <$> de) ctx pos else .error (Error.invalidOptionTag b) pos
+      else if b = 1 then (some <$> de) inp d pos else .error (Error.invalidOptionTag b) pos
     | .error e pos => .error e pos) = _ ↔ _
   constructor
   · intro h
@@ -41,7 +41,7 @@ theorem De.option_eq_ok {de : De α} :
     · rw [hb]
       rfl
     · rw [hb]
-      show (if (1 : UInt8) = 0 then _ else if (1 : UInt8) = 1 then (some <$> de) ctx p else _) = _
+      show (if (1 : UInt8) = 0 then _ else if (1 : UInt8) = 1 then (some <$> de) inp d p else _) = _
       rw [ite_eq_right (by decide), ite_eq_left rfl]
       exact De.map_eq_ok.mpr ⟨a, ha, rfl⟩
 
@@ -127,16 +127,16 @@ theorem Ser.uniform_forM {f : α → Ser Unit} :
     exact (h x (List.mem_cons_self ..)).bind
       (Ser.uniform_forM fun y hy => h y (List.mem_cons_of_mem _ hy))
 
-theorem De.elems_zero {de : De α} :
-    De.elems de 0 acc ctx pos = .ok r pos' ↔ acc = r ∧ pos = pos' := by
+theorem De.elems_zero {de : De α} {inp : ByteArray} :
+    De.elems de 0 acc inp d pos = .ok r pos' ↔ acc = r ∧ pos = pos' := by
   show EStateM.Result.ok acc pos = _ ↔ _
   simp
 
-theorem De.elems_succ {de : De α} :
-    De.elems de (n + 1) acc ctx pos = .ok r pos' ↔
-      ∃ a p, de ctx pos = .ok a p ∧ De.elems de n (acc.push a) ctx p = .ok r pos' := by
-  show (match de ctx pos with
-    | .ok a pos => De.elemsLoop de.toFun ctx n (acc.push a) pos
+theorem De.elems_succ {de : De α} {inp : ByteArray} :
+    De.elems de (n + 1) acc inp d pos = .ok r pos' ↔
+      ∃ a p, de inp d pos = .ok a p ∧ De.elems de n (acc.push a) inp d p = .ok r pos' := by
+  show (match de inp d pos with
+    | .ok a pos => De.elemsLoop de inp d n (acc.push a) pos
     | .error e pos => .error e pos) = _ ↔ _
   constructor
   · intro h
@@ -168,7 +168,7 @@ theorem Ser.elems_eq {f : α → Ser Unit} (xs : Array α) (d : Nat) (out : Byte
 theorem decode_elems {ser : α → Ser Unit} {de : De α} (h : Correct d ser de) :
     ∀ (l : List α) (e : ByteArray) (acc : Array α) (pos : Nat), Ser.Writes (l.forM ser) d e →
       pos + e.size ≤ input.size → input.extract pos (pos + e.size) = e →
-      ∃ r, De.elems de l.length acc ⟨input, d⟩ pos = .ok r (pos + e.size)
+      ∃ r, De.elems de l.length acc input d pos = .ok r (pos + e.size)
   | [], e, acc, pos, he, _, _ => by
     rw [← Ser.writes_forM_nil.unique he]
     exact ⟨acc, rfl⟩
@@ -185,7 +185,7 @@ theorem decode_elems {ser : α → Ser Unit} {de : De α} (h : Correct d ser de)
 
 theorem canonical_elems {ser : α → Ser Unit} {de : De α} (h : Correct d ser de) :
     ∀ (n : Nat) (acc : Array α) (pos : Nat) (r : Array α) (pos' : Nat),
-      De.elems de n acc ⟨input, d⟩ pos = .ok r pos' →
+      De.elems de n acc input d pos = .ok r pos' →
       ∃ l : List α, r = acc ++ l.toArray ∧ l.length = n ∧ pos ≤ pos' ∧
         Ser.Writes (l.forM ser) d (input.extract pos pos')
   | 0, acc, pos, r, pos', hr => by
@@ -286,8 +286,8 @@ theorem injective_fixedArray {ser : α → Ser Unit} {de : De α} (h : Correct d
     · exact absurd Ser.fails_throw hy.not_fails
   · exact absurd Ser.fails_throw hx.not_fails
 
-theorem De.vector_eq_ok {de : De α} :
-    De.vector n de ctx pos = .ok y pos' ↔ De.tupleArray n de ctx pos = .ok y.toArray pos' := by
+theorem De.vector_eq_ok {de : De α} {inp : ByteArray} :
+    De.vector n de inp d pos = .ok y pos' ↔ De.tupleArray n de inp d pos = .ok y.toArray pos' := by
   simp only [De.vector, De.bind_eq_ok]
   constructor
   · rintro ⟨xs, p, hxs, h⟩

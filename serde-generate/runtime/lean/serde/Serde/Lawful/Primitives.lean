@@ -24,6 +24,72 @@ theorem ByteArray.get!_eq_getElem! (b : ByteArray) (i : Nat) : b.get! i = b[i]! 
       rfl
     · rw [getElem!_neg (ByteArray.mk data) i h, getElem!_neg data i h]
 
+theorem ByteArray.get_eq_get! (b : ByteArray) (i : Nat) (h : i < b.size) :
+    b.get i h = b.get! i := by
+  rw [ByteArray.get!_eq_getElem!, getElem!_pos b i h]
+  rfl
+
+private theorem ByteArray.uget_eq_get! {b : ByteArray} {pos n k : Nat}
+    (hb : pos + n ≤ b.size) (hlt : pos + n < 0x80000000) (hk : k < n)
+    (hu : (pos.toUSize + USize.ofNat k).toNat < b.size) :
+    b.uget (pos.toUSize + USize.ofNat k) hu = b.get! (pos + k) := by
+  have hsize : 0x80000000 ≤ 2 ^ System.Platform.numBits := by
+    rcases System.Platform.numBits_eq with h | h <;> simp [h]
+  have hpos : pos.toUSize.toNat = pos := USize.toNat_ofNat_of_lt' (by rw [USize.size]; omega)
+  have hk' : (USize.ofNat k).toNat = k := USize.toNat_ofNat_of_lt' (by rw [USize.size]; omega)
+  have hidx : (pos.toUSize + USize.ofNat k).toNat = pos + k := by
+    rw [USize.toNat_add, hpos, hk', Nat.mod_eq_of_lt (by omega)]
+  cases b with
+  | mk data =>
+    simp only [ByteArray.size] at hb
+    simp only [ByteArray.uget, ByteArray.get!, getElem!_pos data (pos + k) (by omega)]
+    simp [hidx]
+
+theorem Bytes.getUInt16LEChecked_eq (b : ByteArray) (pos : Nat) (h : pos + 2 ≤ b.size) :
+    Bytes.getUInt16LEChecked b pos h = Bytes.getUInt16LE b pos := by
+  unfold Bytes.getUInt16LEChecked
+  split
+  · next hlt =>
+    simp only [Bytes.getUInt16LE,
+      ByteArray.uget_eq_get! h hlt (k := 0) (by omega),
+      ByteArray.uget_eq_get! h hlt (k := 1) (by omega),
+      Nat.add_zero]
+  · rfl
+
+theorem Bytes.getUInt32LEChecked_eq (b : ByteArray) (pos : Nat) (h : pos + 4 ≤ b.size) :
+    Bytes.getUInt32LEChecked b pos h = Bytes.getUInt32LE b pos := by
+  unfold Bytes.getUInt32LEChecked
+  split
+  · next hlt =>
+    simp only [Bytes.getUInt32LE,
+      ByteArray.uget_eq_get! h hlt (k := 0) (by omega),
+      ByteArray.uget_eq_get! h hlt (k := 1) (by omega),
+      ByteArray.uget_eq_get! h hlt (k := 2) (by omega),
+      ByteArray.uget_eq_get! h hlt (k := 3) (by omega),
+      Nat.add_zero]
+  · rfl
+
+theorem Bytes.getUInt64LEChecked_eq (b : ByteArray) (pos : Nat) (h : pos + 8 ≤ b.size) :
+    Bytes.getUInt64LEChecked b pos h = Bytes.getUInt64LE b pos := by
+  unfold Bytes.getUInt64LEChecked
+  split
+  · next hlt =>
+    simp only [Bytes.getUInt64LE, Bytes.getUInt32LE,
+      ByteArray.uget_eq_get! h hlt (k := 0) (by omega),
+      ByteArray.uget_eq_get! h hlt (k := 1) (by omega),
+      ByteArray.uget_eq_get! h hlt (k := 2) (by omega),
+      ByteArray.uget_eq_get! h hlt (k := 3) (by omega),
+      ByteArray.uget_eq_get! h hlt (k := 4) (by omega),
+      ByteArray.uget_eq_get! h hlt (k := 5) (by omega),
+      ByteArray.uget_eq_get! h hlt (k := 6) (by omega),
+      ByteArray.uget_eq_get! h hlt (k := 7) (by omega),
+      Nat.add_zero, Nat.add_assoc]
+  · rfl
+
+theorem Bytes.getUInt128LEChecked_eq (b : ByteArray) (pos : Nat) (h : pos + 16 ≤ b.size) :
+    Bytes.getUInt128LEChecked b pos h = Bytes.getUInt128LE b pos := by
+  simp only [Bytes.getUInt128LEChecked, Bytes.getUInt128LE, Bytes.getUInt64LEChecked_eq]
+
 theorem Ser.writes_modify {f : ByteArray → ByteArray} (hf : ∀ out, f out = out ++ e) :
     (Ser.modify f).Writes d e := fun out => by
   show EStateM.Result.ok () (f out) = _
@@ -38,28 +104,27 @@ theorem Ser.writes_raw : (Ser.raw b).Writes d b := Ser.writes_modify fun _ => rf
 
 namespace De
 
-theorem advance_eq_ok : advance n ctx pos = .ok p pos' ↔
-    pos + n ≤ ctx.input.size ∧ p = pos ∧ pos' = pos + n := by
+theorem advance_eq_ok : advance n inp d pos = .ok p pos' ↔
+    pos + n ≤ inp.size ∧ p = pos ∧ pos' = pos + n := by
   unfold advance
-  dsimp only
   split
   · simp_all [eq_comm]
   · simp only [reduceCtorEq, false_iff]
     omega
 
-theorem input_eq_ok : input ctx pos = .ok b pos' ↔ b = ctx.input ∧ pos' = pos := by
+theorem input_eq_ok : input inp d pos = .ok b pos' ↔ b = inp ∧ pos' = pos := by
   simp [input, eq_comm]
 
-theorem position_eq_ok : position ctx pos = .ok p pos' ↔ p = pos ∧ pos' = pos := by
+theorem position_eq_ok : position inp d pos = .ok p pos' ↔ p = pos ∧ pos' = pos := by
   simp [position, eq_comm]
 
-theorem throw_eq_ok : (throw e : De α) ctx pos = .ok y pos' ↔ False := by
+theorem throw_eq_ok : (throw e : De α) inp d pos = .ok y pos' ↔ False := by
   simp [throw, throwThe, MonadExceptOf.throw, De.throw]
 
 /-- Characterizes deserializers that read `n` bytes and decode them with `get`. -/
 theorem fixed_eq_ok {get : ByteArray → Nat → α} :
-    (do let p ← advance n; return get (← input) p : De α) ctx pos = .ok y pos' ↔
-      pos + n ≤ ctx.input.size ∧ y = get ctx.input pos ∧ pos' = pos + n := by
+    (do let p ← advance n; return get (← input) p : De α) inp d pos = .ok y pos' ↔
+      pos + n ≤ inp.size ∧ y = get inp pos ∧ pos' = pos + n := by
   simp only [bind_eq_ok, advance_eq_ok, input_eq_ok, pure_eq_ok]
   constructor
   · rintro ⟨p, p', ⟨hle, rfl, rfl⟩, b, p'', ⟨rfl, rfl⟩, rfl, rfl⟩
@@ -67,9 +132,49 @@ theorem fixed_eq_ok {get : ByteArray → Nat → α} :
   · rintro ⟨hle, rfl, rfl⟩
     exact ⟨_, _, ⟨hle, rfl, rfl⟩, _, _, ⟨rfl, rfl⟩, rfl, rfl⟩
 
-theorem u8_eq_ok : u8 ctx pos = .ok y pos' ↔
-    pos + 1 ≤ ctx.input.size ∧ y = ctx.input[pos]! ∧ pos' = pos + 1 := by
-  rw [← ByteArray.get!_eq_getElem!]
+theorem u8_eq_fixed :
+    u8 = (do let p ← advance 1; return (← input).get! p) := by
+  funext inp d pos
+  simp only [u8, bind, De.bind, advance, input, pure, De.pure]
+  split
+  · next h => simp [ByteArray.get_eq_get! inp pos (by omega)]
+  · rfl
+
+theorem u16_eq_fixed :
+    u16 = (do let p ← advance 2; return Bytes.getUInt16LE (← input) p) := by
+  funext inp d pos
+  simp only [u16, bind, De.bind, advance, input, pure, De.pure]
+  split
+  · next h => simp [Bytes.getUInt16LEChecked_eq inp pos h]
+  · rfl
+
+theorem u32_eq_fixed :
+    u32 = (do let p ← advance 4; return Bytes.getUInt32LE (← input) p) := by
+  funext inp d pos
+  simp only [u32, bind, De.bind, advance, input, pure, De.pure]
+  split
+  · next h => simp [Bytes.getUInt32LEChecked_eq inp pos h]
+  · rfl
+
+theorem u64_eq_fixed :
+    u64 = (do let p ← advance 8; return Bytes.getUInt64LE (← input) p) := by
+  funext inp d pos
+  simp only [u64, bind, De.bind, advance, input, pure, De.pure]
+  split
+  · next h => simp [Bytes.getUInt64LEChecked_eq inp pos h]
+  · rfl
+
+theorem u128_eq_fixed :
+    u128 = (do let p ← advance 16; return Bytes.getUInt128LE (← input) p) := by
+  funext inp d pos
+  simp only [u128, bind, De.bind, advance, input, pure, De.pure]
+  split
+  · next h => simp [Bytes.getUInt128LEChecked_eq inp pos h]
+  · rfl
+
+theorem u8_eq_ok : u8 inp d pos = .ok y pos' ↔
+    pos + 1 ≤ inp.size ∧ y = inp[pos]! ∧ pos' = pos + 1 := by
+  rw [u8_eq_fixed, ← ByteArray.get!_eq_getElem!]
   exact fixed_eq_ok
 
 end De
@@ -278,27 +383,32 @@ theorem dec128_spec {b : ByteArray} (h : b.extract pos (pos + 16) = (enc128 x).t
   simp only [Bytes.getUInt128LE, dec64_spec h₁, dec64_spec h₂]
   exact UInt128.ofHalves_lo_hi x
 
-theorem correct_u8 : Correct d Ser.u8 De.u8 ∧ Injective d Ser.u8 :=
-  correct_fixed 1 (fun x => [x]) (fun _ => rfl) (fun _ => Ser.writes_u8)
+theorem correct_u8 : Correct d Ser.u8 De.u8 ∧ Injective d Ser.u8 := by
+  rw [De.u8_eq_fixed]
+  exact correct_fixed 1 (fun x => [x]) (fun _ => rfl) (fun _ => Ser.writes_u8)
     (fun b pos h => by rw [extract_eq_ofFn h]; simp [ByteArray.get!_eq_getElem!])
     (fun x b pos h => by
       simpa [ByteArray.get!_eq_getElem!] using getElem!_of_extract (l := [x]) h 0 (by simp))
 
-theorem correct_u16 : Correct d Ser.u16 De.u16 ∧ Injective d Ser.u16 :=
-  correct_fixed 2 enc16 (fun _ => rfl) (fun _ => Ser.writes_modify fun _ => pushUInt16LE_eq)
+theorem correct_u16 : Correct d Ser.u16 De.u16 ∧ Injective d Ser.u16 := by
+  rw [De.u16_eq_fixed]
+  exact correct_fixed 2 enc16 (fun _ => rfl) (fun _ => Ser.writes_modify fun _ => pushUInt16LE_eq)
     (fun _ _ => get16_spec) (fun _ _ _ => dec16_spec)
 
-theorem correct_u32 : Correct d Ser.u32 De.u32 ∧ Injective d Ser.u32 :=
-  correct_fixed 4 enc32 (fun _ => rfl) (fun _ => Ser.writes_modify fun _ => pushUInt32LE_eq)
+theorem correct_u32 : Correct d Ser.u32 De.u32 ∧ Injective d Ser.u32 := by
+  rw [De.u32_eq_fixed]
+  exact correct_fixed 4 enc32 (fun _ => rfl) (fun _ => Ser.writes_modify fun _ => pushUInt32LE_eq)
     (fun _ _ => get32_spec) (fun _ _ _ => dec32_spec)
 
-theorem correct_u64 : Correct d Ser.u64 De.u64 ∧ Injective d Ser.u64 :=
-  correct_fixed 8 enc64 (fun _ => by simp [enc64, enc32])
+theorem correct_u64 : Correct d Ser.u64 De.u64 ∧ Injective d Ser.u64 := by
+  rw [De.u64_eq_fixed]
+  exact correct_fixed 8 enc64 (fun _ => by simp [enc64, enc32])
     (fun _ => Ser.writes_modify fun _ => pushUInt64LE_eq)
     (fun _ _ => get64_spec) (fun _ _ _ => dec64_spec)
 
-theorem correct_u128 : Correct d Ser.u128 De.u128 ∧ Injective d Ser.u128 :=
-  correct_fixed 16 enc128 (fun _ => by simp [enc128, enc64, enc32])
+theorem correct_u128 : Correct d Ser.u128 De.u128 ∧ Injective d Ser.u128 := by
+  rw [De.u128_eq_fixed]
+  exact correct_fixed 16 enc128 (fun _ => by simp [enc128, enc64, enc32])
     (fun _ => Ser.writes_modify fun _ => pushUInt128LE_eq)
     (fun _ _ => get128_spec) (fun _ _ _ => dec128_spec)
 

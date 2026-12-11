@@ -78,8 +78,12 @@ export Serde.Ser (modify capture withDepth container u8 u16 u32 u64 u128 i8 i16 
 @[inline] def enum (index : α → UInt32) (payload : α → Ser Unit) (x : α) : Ser Unit :=
   Serde.Ser.enum u32 index payload x
 
+/-- Runs a serializer with an initial output buffer capacity. -/
+@[inline] def runWithCapacity (f : Ser Unit) (capacity : Nat) : Except Error ByteArray :=
+  Serde.Ser.runWithCapacity f maxContainerDepth capacity
+
 /-- Runs a serializer. -/
-def run (f : Ser Unit) : Except Error ByteArray := Serde.Ser.run f maxContainerDepth
+@[inline] def run (f : Ser Unit) : Except Error ByteArray := Serde.Ser.run f maxContainerDepth
 
 end Ser
 
@@ -92,10 +96,10 @@ export Serde.De (input position advance withDepth lazy container u8 u16 u32 u64 
 @[inline] def f64 : De Float := Float.ofBits <$> u64
 
 /-- Reads a character encoded in UTF-8. -/
-@[inline] def char : De Char := ⟨fun ctx pos =>
-  match ctx.input.utf8DecodeChar? pos with
+@[inline] def char : De Char := fun input _ pos =>
+  match input.utf8DecodeChar? pos with
   | some c => .ok c (pos + c.utf8Size)
-  | none => .error .invalidChar pos⟩
+  | none => .error .invalidChar pos
 
 /-- Reads the length of a sequence, as a 64-bit integer. -/
 def len : De Nat := do
@@ -123,7 +127,7 @@ the deserializer `payload i` of the variant of index `i`. Fails if `payload i` i
   Serde.De.enum u32 name payload
 
 /-- Runs a deserializer on the full input, failing if some bytes are left. -/
-def run (f : De α) (input : ByteArray) : Except Error α :=
+@[inline] def run (f : De α) (input : ByteArray) : Except Error α :=
   Serde.De.run f maxContainerDepth input
 
 end De

@@ -70,7 +70,7 @@ Writes the elements of an array (no length). This is `xs.forM f`, written as a l
 compiler can specialize.
 -/
 @[inline] def elems (f : α → Ser Unit) (xs : Array α) : Ser Unit :=
-  ⟨fun d out => elemsFrom f xs d 0 out⟩
+  fun d out => elemsFrom f xs d 0 out
 
 /-- Writes a sequence: its length, written with `len`, then its elements. -/
 @[inline] def seq (len : Nat → Ser Unit) (f : α → Ser Unit) (xs : Array α) : Ser Unit := do
@@ -97,25 +97,30 @@ end Ser
 
 namespace De
 
-@[inline] def u8 : De UInt8 := do
-  let p ← advance 1
-  return (← input).get! p
+@[inline] def u8 : De UInt8 := fun input _ pos =>
+  if h : pos + 1 ≤ input.size then
+    .ok (input.get pos (by omega)) (pos + 1)
+  else .error .unexpectedEof pos
 
-@[inline] def u16 : De UInt16 := do
-  let p ← advance 2
-  return Bytes.getUInt16LE (← input) p
+@[inline] def u16 : De UInt16 := fun input _ pos =>
+  if h : pos + 2 ≤ input.size then
+    .ok (Bytes.getUInt16LEChecked input pos h) (pos + 2)
+  else .error .unexpectedEof pos
 
-@[inline] def u32 : De UInt32 := do
-  let p ← advance 4
-  return Bytes.getUInt32LE (← input) p
+@[inline] def u32 : De UInt32 := fun input _ pos =>
+  if h : pos + 4 ≤ input.size then
+    .ok (Bytes.getUInt32LEChecked input pos h) (pos + 4)
+  else .error .unexpectedEof pos
 
-@[inline] def u64 : De UInt64 := do
-  let p ← advance 8
-  return Bytes.getUInt64LE (← input) p
+@[inline] def u64 : De UInt64 := fun input _ pos =>
+  if h : pos + 8 ≤ input.size then
+    .ok (Bytes.getUInt64LEChecked input pos h) (pos + 8)
+  else .error .unexpectedEof pos
 
-@[inline] def u128 : De UInt128 := do
-  let p ← advance 16
-  return Bytes.getUInt128LE (← input) p
+@[inline] def u128 : De UInt128 := fun input _ pos =>
+  if h : pos + 16 ≤ input.size then
+    .ok (Bytes.getUInt128LEChecked input pos h) (pos + 16)
+  else .error .unexpectedEof pos
 
 @[inline] def i8 : De Int8 := UInt8.toInt8 <$> u8
 @[inline] def i16 : De Int16 := UInt16.toInt16 <$> u16
@@ -129,14 +134,14 @@ namespace De
 `do` block, so that the compiler does not build a deserializer for each branch at run time.
 -/
 
-def bool : De Bool := ⟨fun ctx pos =>
-  match u8 ctx pos with
+@[inline] def bool : De Bool := fun input d pos =>
+  match u8 input d pos with
   | .ok b pos =>
     if b = 0 then .ok false pos else if b = 1 then .ok true pos else .error (.invalidBool b) pos
-  | .error e pos => .error e pos⟩
+  | .error e pos => .error e pos
 
 /-- Reads `n` raw bytes. -/
-def raw (n : Nat) : De ByteArray := do
+@[inline] def raw (n : Nat) : De ByteArray := do
   let p ← advance n
   return (← input).extract p (p + n)
 
@@ -144,21 +149,21 @@ def raw (n : Nat) : De ByteArray := do
 @[inline] def bytes (len : De Nat) : De ByteArray := do raw (← len)
 
 /-- Reads a string as UTF-8 bytes prefixed by their length, read with `len`. -/
-@[inline] def str (len : De Nat) : De String := ⟨fun ctx pos =>
-  match bytes len ctx pos with
+@[inline] def str (len : De Nat) : De String := fun input d pos =>
+  match bytes len input d pos with
   | .ok b pos =>
     match String.fromUTF8? b with
     | some s => .ok s pos
     | none => .error .invalidUtf8 pos
-  | .error e pos => .error e pos⟩
+  | .error e pos => .error e pos
 
-@[inline] def option (f : De α) : De (Option α) := ⟨fun ctx pos =>
-  match u8 ctx pos with
+@[inline] def option (f : De α) : De (Option α) := fun input d pos =>
+  match u8 input d pos with
   | .ok b pos =>
     if b = 0 then .ok none pos
-    else if b = 1 then (some <$> f) ctx pos
+    else if b = 1 then (some <$> f) input d pos
     else .error (.invalidOptionTag b) pos
-  | .error e pos => .error e pos⟩
+  | .error e pos => .error e pos
 
 /-- Reads nothing and returns `c`. -/
 @[inline] def const (c : α) : De α := (fun _ => c) <$> unit
@@ -176,18 +181,18 @@ def initialCapacity (n : Nat) : Nat := min n 4096
 Reads `n` elements and appends them to `acc` (loop of `De.elems`). The deserializer of the
 elements is passed as a function so that the compiler can specialize the loop.
 -/
-@[specialize] def elemsLoop (f : DeContext → Nat → EStateM.Result Error Nat α)
-    (ctx : DeContext) : (n : Nat) → (acc : Array α) → (pos : Nat) →
+@[specialize] def elemsLoop (f : ByteArray → Nat → Nat → EStateM.Result Error Nat α)
+    (input : ByteArray) (d : Nat) : (n : Nat) → (acc : Array α) → (pos : Nat) →
       EStateM.Result Error Nat (Array α)
   | 0, acc, pos => .ok acc pos
   | n + 1, acc, pos =>
-    match f ctx pos with
-    | .ok a pos => elemsLoop f ctx n (acc.push a) pos
+    match f input d pos with
+    | .ok a pos => elemsLoop f input d n (acc.push a) pos
     | .error e pos => .error e pos
 
 /-- Reads `n` elements and appends them to `acc`. -/
 @[inline] def elems (f : De α) (n : Nat) (acc : Array α) : De (Array α) :=
-  ⟨fun ctx pos => elemsLoop f.toFun ctx n acc pos⟩
+  fun input d pos => elemsLoop f input d n acc pos
 
 /-- Reads exactly `n` elements. -/
 @[inline] def tupleArray (n : Nat) (f : De α) : De (Array α) :=

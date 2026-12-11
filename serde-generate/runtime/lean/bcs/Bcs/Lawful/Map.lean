@@ -47,15 +47,15 @@ theorem Chunks.mem (h : Chunks sk sv d l cs) (hc : c ∈ cs) :
 /-! ## Serialization -/
 
 theorem Ser.capture_of_writes (h : s.Writes d e) : Ser.capture s d out = .ok e out := by
-  show (match s d ByteArray.empty with
+  show (match s d (ByteArray.emptyWithCapacity 32) with
     | .ok _ b => EStateM.Result.ok b out
     | .error e b => .error e b) = _
-  rw [h, ByteArray.empty_append]
+  rw [h, Serde.ByteArray.emptyWithCapacity_eq_empty, ByteArray.empty_append]
 
 theorem Ser.capture_of_fails (h : s.Fails d) : ∃ err o, Ser.capture s d out = .error err o := by
-  obtain ⟨err, o, h⟩ := h ByteArray.empty
+  obtain ⟨err, o, h⟩ := h (ByteArray.emptyWithCapacity 32)
   refine ⟨err, o, ?_⟩
-  show (match s d ByteArray.empty with
+  show (match s d (ByteArray.emptyWithCapacity 32) with
     | .ok _ b => EStateM.Result.ok b out
     | .error e b => .error e b) = _
   rw [h]
@@ -181,12 +181,12 @@ theorem mergeSort_of_keysIncreasing (h : Ser.keysIncreasing p cs) : cs.mergeSort
 
 /-! ## Deserialization -/
 
-theorem De.entries_succ_eq_ok {dk : De K} {dv : De V} :
-    De.entries dk dv (n + 1) prev acc ctx pos = .ok r pos' ↔
-      ∃ k p₁ v p₂, dk ctx pos = .ok k p₁ ∧
-        prev.all (compareKeys · (ctx.input.extract pos p₁) == .lt) ∧
-        dv ctx p₁ = .ok v p₂ ∧
-        De.entries dk dv n (some (ctx.input.extract pos p₁)) (acc.push (k, v)) ctx p₂ =
+theorem De.entries_succ_eq_ok {dk : De K} {dv : De V} {inp : ByteArray} :
+    De.entries dk dv (n + 1) prev acc inp d pos = .ok r pos' ↔
+      ∃ k p₁ v p₂, dk inp d pos = .ok k p₁ ∧
+        prev.all (compareKeys · (inp.extract pos p₁) == .lt) ∧
+        dv inp d p₁ = .ok v p₂ ∧
+        De.entries dk dv n (some (inp.extract pos p₁)) (acc.push (k, v)) inp d p₂ =
           .ok r pos' := by
   simp only [De.entries, De.bind_eq_ok, De.position_eq_ok, De.input_eq_ok]
   constructor
@@ -197,7 +197,7 @@ theorem De.entries_succ_eq_ok {dk : De K} {dv : De V} :
       exact ⟨k, _, v, p₂, hk, by assumption, hv, h⟩
     · exact absurd h De.throw_ne_ok
   · rintro ⟨k, p₁, v, p₂, hk, hprev, hv, h⟩
-    refine ⟨pos, pos, ⟨rfl, rfl⟩, k, p₁, hk, ctx.input, p₁, ⟨rfl, rfl⟩, p₁, p₁, ⟨rfl, rfl⟩, ?_⟩
+    refine ⟨pos, pos, ⟨rfl, rfl⟩, k, p₁, hk, inp, p₁, ⟨rfl, rfl⟩, p₁, p₁, ⟨rfl, rfl⟩, ?_⟩
     rw [ite_eq_left hprev]
     exact De.bind_eq_ok.mpr ⟨v, p₂, hv, h⟩
 
@@ -207,7 +207,7 @@ theorem decode_entries {sk : K → Ser Unit} {dk : De K} {sv : V → Ser Unit} {
     (pos : Nat) (hcs : ∀ c ∈ cs, (∃ k, (sk k).Writes d c.1) ∧ ∃ v, (sv v).Writes d c.2)
     (hinc : Ser.keysIncreasing prev cs) (hsize : pos + (flat cs).size ≤ input.size)
     (hinput : input.extract pos (pos + (flat cs).size) = flat cs) :
-    ∃ r, De.entries dk dv cs.length prev acc ⟨input, d⟩ pos = .ok r (pos + (flat cs).size) := by
+    ∃ r, De.entries dk dv cs.length prev acc input d pos = .ok r (pos + (flat cs).size) := by
   induction cs generalizing prev acc pos with
   | nil => exact ⟨acc, by simp [flat, ByteArray.size_empty]; rfl⟩
   | cons c cs ih =>
@@ -233,7 +233,7 @@ theorem decode_entries {sk : K → Ser Unit} {dk : De K} {sv : V → Ser Unit} {
 theorem canonical_entries {sk : K → Ser Unit} {dk : De K} {sv : V → Ser Unit} {dv : De V}
     (hk : Correct d sk dk) (hv : Correct d sv dv) :
     ∀ (n : Nat) (prev : Option ByteArray) (acc : Array (K × V)) (pos : Nat) (r : Array (K × V))
-      (pos' : Nat), De.entries dk dv n prev acc ⟨input, d⟩ pos = .ok r pos' →
+      (pos' : Nat), De.entries dk dv n prev acc input d pos = .ok r pos' →
       ∃ l cs, r = acc ++ l.toArray ∧ l.length = n ∧ Chunks sk sv d l cs ∧
         Ser.keysIncreasing prev cs ∧ pos ≤ pos' ∧ input.extract pos pos' = flat cs
   | 0, _, acc, pos, r, pos', h => by

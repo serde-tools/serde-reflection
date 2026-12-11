@@ -13,21 +13,30 @@ theorems on `toBytes` and `fromBytes`.
 
 namespace Serde
 
-theorem Ser.run_eq_ok_iff_writes {s : Ser Unit} (hu : s.Uniform d) :
-    s.run d = .ok b ↔ s.Writes d b := by
+theorem ByteArray.emptyWithCapacity_eq_empty (c : Nat) :
+    ByteArray.emptyWithCapacity c = ByteArray.empty := rfl
+
+theorem Ser.runWithCapacity_eq_ok_iff_writes {s : Ser Unit} (hu : s.Uniform d) :
+    s.runWithCapacity d c = .ok b ↔ s.Writes d b := by
   constructor
   · intro h
-    simp only [Ser.run] at h
+    simp only [Ser.runWithCapacity] at h
     rcases hu with ⟨e, he⟩ | hf
-    · rw [he .empty, ByteArray.empty_append] at h
+    · rw [he (ByteArray.emptyWithCapacity c), ByteArray.emptyWithCapacity_eq_empty,
+        ByteArray.empty_append] at h
       cases h
       exact he
-    · obtain ⟨err, o, hf⟩ := hf .empty
+    · obtain ⟨err, o, hf⟩ := hf (ByteArray.emptyWithCapacity c)
       rw [hf] at h
       cases h
   · intro h
-    simp only [Ser.run]
-    rw [h .empty, ByteArray.empty_append]
+    simp only [Ser.runWithCapacity]
+    rw [h (ByteArray.emptyWithCapacity c), ByteArray.emptyWithCapacity_eq_empty,
+      ByteArray.empty_append]
+
+theorem Ser.run_eq_ok_iff_writes {s : Ser Unit} (hu : s.Uniform d) :
+    s.run d = .ok b ↔ s.Writes d b :=
+  Ser.runWithCapacity_eq_ok_iff_writes hu
 
 /-- Canonicity: an input accepted by the deserializer is the serialization of its result. -/
 theorem Correct.run_canonical (h : Correct d ser de) (hde : de.run d b = .ok x) :

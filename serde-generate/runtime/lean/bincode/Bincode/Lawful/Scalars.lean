@@ -21,9 +21,9 @@ open Serde
 
 /-! ## Lengths and variant indices -/
 
-theorem De.len_eq_ok :
-    De.len ctx pos = .ok n pos' ↔
-      ∃ u, De.u64 ctx pos = .ok u pos' ∧ u.toNat ≤ maxSequenceLength ∧ n = u.toNat := by
+theorem De.len_eq_ok {inp : ByteArray} :
+    De.len inp d pos = .ok n pos' ↔
+      ∃ u, De.u64 inp d pos = .ok u pos' ∧ u.toNat ≤ maxSequenceLength ∧ n = u.toNat := by
   simp only [De.len, De.bind_eq_ok]
   constructor
   · rintro ⟨u, p, hu, h⟩
@@ -95,10 +95,10 @@ theorem roundTrip_seq {ser : α → Ser Unit} {de : De α} (h : RoundTrip r d se
 
 /-! ## Characters -/
 
-theorem De.char_eq_ok :
-    De.char ctx pos = .ok c pos' ↔ ctx.input.utf8DecodeChar? pos = some c ∧
+theorem De.char_eq_ok {inp : ByteArray} :
+    De.char inp d pos = .ok c pos' ↔ inp.utf8DecodeChar? pos = some c ∧
       pos' = pos + c.utf8Size := by
-  show (match ctx.input.utf8DecodeChar? pos with
+  show (match inp.utf8DecodeChar? pos with
     | some c => EStateM.Result.ok c (pos + c.utf8Size)
     | none => .error Error.invalidChar pos) = _ ↔ _
   split <;> simp_all [eq_comm]
@@ -118,7 +118,6 @@ theorem correct_char : Correct d Ser.char De.char ∧ Injective d Ser.char := by
     exact ByteArray.utf8DecodeChar?_utf8EncodeChar_append
   · intro input pos c pos' h
     obtain ⟨hc, rfl⟩ := De.char_eq_ok.mp h
-    dsimp only at hc
     have hle := ByteArray.le_size_of_utf8DecodeChar?_eq_some hc
     rw [ByteArray.utf8DecodeChar?_eq_utf8DecodeChar?_extract] at hc
     have heq : input.extract pos (pos + c.utf8Size) = (String.utf8EncodeChar c).toByteArray := by

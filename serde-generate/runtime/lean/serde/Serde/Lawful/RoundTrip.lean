@@ -27,7 +27,7 @@ theorem RoundTrip.mono (h : RoundTrip r d ser de) (himp : ∀ x y, r x y → r' 
 
 theorem RoundTrip.congr {ser ser' : α → Ser Unit} {de de' : De α} (h : RoundTrip r d ser de)
     (hser : ∀ x out, ser' x d out = ser x d out)
-    (hde : ∀ input pos, de' ⟨input, d⟩ pos = de ⟨input, d⟩ pos) : RoundTrip r d ser' de' where
+    (hde : ∀ input pos, de' input d pos = de input d pos) : RoundTrip r d ser' de' where
   uniform x := by
     rcases h.uniform x with ⟨e, he⟩ | hf
     · exact .inl ⟨e, fun out => (hser x out).trans (he out)⟩
@@ -115,7 +115,7 @@ theorem roundTrip_option {ser : α → Ser Unit} {de : De α} (h : RoundTrip r d
 theorem roundTrip_elems {ser : α → Ser Unit} {de : De α} (h : RoundTrip r d ser de) :
     ∀ (l : List α) (e : ByteArray) (acc : Array α) (pos : Nat), Ser.Writes (l.forM ser) d e →
       pos + e.size ≤ input.size → input.extract pos (pos + e.size) = e →
-      ∃ l', De.elems de l.length acc ⟨input, d⟩ pos = .ok (acc ++ l'.toArray) (pos + e.size) ∧
+      ∃ l', De.elems de l.length acc input d pos = .ok (acc ++ l'.toArray) (pos + e.size) ∧
         Rel.list r l' l
   | [], e, acc, pos, he, _, _ => by
     rw [← Ser.writes_forM_nil.unique he]
@@ -136,7 +136,7 @@ theorem roundTrip_elems {ser : α → Ser Unit} {de : De α} (h : RoundTrip r d 
 theorem roundTrip_tupleArray {ser : α → Ser Unit} {de : De α} (h : RoundTrip r d ser de)
     {xs : Array α} (he : (Ser.elems ser xs).Writes d e) (hsize : pos + e.size ≤ input.size)
     (hinput : input.extract pos (pos + e.size) = e) :
-    ∃ ys, De.tupleArray xs.size de ⟨input, d⟩ pos = .ok ys (pos + e.size) ∧ Rel.array r ys xs := by
+    ∃ ys, De.tupleArray xs.size de input d pos = .ok ys (pos + e.size) ∧ Rel.array r ys xs := by
   obtain ⟨l', hl', hr⟩ := roundTrip_elems h xs.toList e (Array.mkEmpty (De.initialCapacity xs.size))
     pos (fun out => (Ser.elems_eq xs d out).symm.trans (he out)) hsize hinput
   rw [Array.length_toList, Array.mkEmpty_append] at hl'
@@ -223,7 +223,7 @@ theorem roundTrip_enum {tag : UInt32 → Ser Unit} {deTag : De UInt32}
     (hdec : ∀ x, ∃ de, dePayload (index x).toNat = some de ∧ (payload x).Uniform d ∧
       ∀ e, (payload x).Writes d e → ∀ input pos, pos + e.size ≤ input.size →
         input.extract pos (pos + e.size) = e →
-        ∃ y, de ⟨input, d⟩ pos = .ok y (pos + e.size) ∧ r y x) :
+        ∃ y, de input d pos = .ok y (pos + e.size) ∧ r y x) :
     RoundTrip r d (Ser.enum tag index payload) (De.enum deTag name dePayload) where
   uniform x := by
     obtain ⟨_, _, hux, _⟩ := hdec x
@@ -245,7 +245,7 @@ theorem variant_roundTrip {ser : β → Ser Unit} {de : De β} {rb : β → β �
     (hmk : ∀ b b', rb b' b → r (mk b') (mk b)) :
     (ser b).Uniform d ∧ ∀ e, (ser b).Writes d e → ∀ input pos, pos + e.size ≤ input.size →
       input.extract pos (pos + e.size) = e →
-      ∃ y, (mk <$> de) ⟨input, d⟩ pos = .ok y (pos + e.size) ∧ r y (mk b) := by
+      ∃ y, (mk <$> de) input d pos = .ok y (pos + e.size) ∧ r y (mk b) := by
   refine ⟨h.uniform b, fun e he input pos hsize hinput => ?_⟩
   obtain ⟨b', hb', hr⟩ := h.decode b e he input pos hsize hinput
   exact ⟨mk b', De.map_eq_ok.mpr ⟨b', hb', rfl⟩, hmk b b' hr⟩

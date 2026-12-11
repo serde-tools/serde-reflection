@@ -33,10 +33,10 @@ theorem InjectiveOn.withDepth {ser : Nat → α → Ser Unit} (h : InjectiveOn P
 
 /-! ## Enums -/
 
-theorem De.enum_eq_ok {deTag : De UInt32} {payload : Nat → Option (De α)} :
-    De.enum deTag name payload ctx pos = .ok y pos' ↔
-      ∃ (j : UInt32) (p : Nat) (de : De α), deTag ctx pos = .ok j p ∧
-        payload j.toNat = some de ∧ de ctx p = .ok y pos' := by
+theorem De.enum_eq_ok {deTag : De UInt32} {payload : Nat → Option (De α)} {inp : ByteArray} :
+    De.enum deTag name payload inp d pos = .ok y pos' ↔
+      ∃ (j : UInt32) (p : Nat) (de : De α), deTag inp d pos = .ok j p ∧
+        payload j.toNat = some de ∧ de inp d p = .ok y pos' := by
   simp only [De.enum, De.bind_eq_ok]
   constructor
   · rintro ⟨j, p, hj, h⟩
@@ -61,8 +61,8 @@ theorem correct_enum {tag : UInt32 → Ser Unit} {deTag : De UInt32}
     {dePayload : Nat → Option (De α)}
     (hdec : ∀ x, ∃ de, dePayload (index x).toNat = some de ∧ (payload x).Uniform d ∧
       ∀ e, (payload x).Writes d e → ∀ input pos, pos + e.size ≤ input.size →
-        input.extract pos (pos + e.size) = e → ∃ y, de ⟨input, d⟩ pos = .ok y (pos + e.size))
-    (hcan : ∀ i de, dePayload i = some de → ∀ input pos y pos', de ⟨input, d⟩ pos = .ok y pos' →
+        input.extract pos (pos + e.size) = e → ∃ y, de input d pos = .ok y (pos + e.size))
+    (hcan : ∀ i de, dePayload i = some de → ∀ input pos y pos', de input d pos = .ok y pos' →
       (index y).toNat = i ∧ pos ≤ pos' ∧ (payload y).Writes d (input.extract pos pos')) :
     Correct d (Ser.enum tag index payload) (De.enum deTag name dePayload) where
   uniform x _ := by
@@ -100,7 +100,7 @@ theorem injective_enum {tag : UInt32 → Ser Unit} {deTag : De UInt32}
     {dePayload : Nat → Option (De α)}
     (hexact : ∀ x, ∃ de, dePayload (index x).toNat = some de ∧ (payload x).Uniform d ∧
       ∀ e, (payload x).Writes d e → ∀ input pos, pos + e.size ≤ input.size →
-        input.extract pos (pos + e.size) = e → de ⟨input, d⟩ pos = .ok x (pos + e.size)) :
+        input.extract pos (pos + e.size) = e → de input d pos = .ok x (pos + e.size)) :
     Injective d (Ser.enum tag index payload) := by
   intro x y e _ _ hx hy
   obtain ⟨de, hde, hcx, hdx⟩ := hexact x
@@ -121,7 +121,7 @@ theorem injective_enum {tag : UInt32 → Ser Unit} {deTag : De UInt32}
 theorem variant_decode {ser : β → Ser Unit} {de : De β} (h : Correct d ser de) (mk : β → α)
     (b : β) : (ser b).Uniform d ∧ ∀ e, (ser b).Writes d e → ∀ input pos,
       pos + e.size ≤ input.size → input.extract pos (pos + e.size) = e →
-      ∃ y, (mk <$> de) ⟨input, d⟩ pos = .ok y (pos + e.size) := by
+      ∃ y, (mk <$> de) input d pos = .ok y (pos + e.size) := by
   refine ⟨h.uniform b trivial, fun e he input pos hsize hinput => ?_⟩
   obtain ⟨b', hb'⟩ := h.decode b e trivial he input pos hsize hinput
   exact ⟨mk b', De.map_eq_ok.mpr ⟨b', hb', rfl⟩⟩
@@ -130,7 +130,7 @@ theorem variant_decode {ser : β → Ser Unit} {de : De β} (h : Correct d ser d
 theorem variant_canonical {ser : β → Ser Unit} {de : De β} (h : Correct d ser de)
     (mk : β → α) {index : α → UInt32} {payload : α → Ser Unit} {i : Nat}
     (hidx : ∀ b, (index (mk b)).toNat = i) (hpay : ∀ b, payload (mk b) = ser b) :
-    ∀ input pos y pos', (mk <$> de) ⟨input, d⟩ pos = .ok y pos' →
+    ∀ input pos y pos', (mk <$> de) input d pos = .ok y pos' →
       (index y).toNat = i ∧ pos ≤ pos' ∧ (payload y).Writes d (input.extract pos pos') := by
   intro input pos y pos' hy
   obtain ⟨b, hb, rfl⟩ := De.map_eq_ok.mp hy
@@ -141,7 +141,7 @@ theorem variant_canonical {ser : β → Ser Unit} {de : De β} (h : Correct d se
 theorem variant_exact {ser : β → Ser Unit} {de : De β} (h : Correct d ser de)
     (hi : Injective d ser) (mk : β → α) (b : β) : (ser b).Uniform d ∧
     ∀ e, (ser b).Writes d e → ∀ input pos, pos + e.size ≤ input.size →
-      input.extract pos (pos + e.size) = e → (mk <$> de) ⟨input, d⟩ pos = .ok (mk b) (pos + e.size) := by
+      input.extract pos (pos + e.size) = e → (mk <$> de) input d pos = .ok (mk b) (pos + e.size) := by
   refine ⟨h.uniform b trivial, ?_⟩
   intro e he input pos hsize hinput
   obtain ⟨b', hb'⟩ := h.decode b e trivial he input pos hsize hinput
